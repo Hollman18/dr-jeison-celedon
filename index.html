@@ -332,6 +332,13 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:14px 30px;justify-content:space-bet
 @media(min-width:900px){.toast{bottom:24px;left:24px}}
 
 /* cuestionario */
+#fx{position:fixed;inset:0;width:100%;height:100%;z-index:42;pointer-events:none}
+.fx-btn{position:fixed;z-index:46;right:12px;top:78px;width:40px;height:40px;border-radius:50%;background:#fbfaf6e6;border:1px solid var(--rule);color:var(--olive);font-size:16px;display:grid;place-items:center;box-shadow:0 8px 24px -14px #0006;transition:opacity .3s}
+.fx-btn.is-off{opacity:.5}.fx-btn[hidden]{display:none}
+@media(min-width:900px){.fx-btn{top:auto;bottom:24px;right:24px}}
+.fx-demo{position:fixed;z-index:47;left:12px;top:76px;background:var(--ink);color:#fff;padding:7px 8px 7px 12px;display:flex;gap:10px;align-items:center;font-size:13px;font-weight:600;box-shadow:0 10px 30px -12px #000a}
+.fx-demo select{font:inherit;font-weight:500;background:#fff;color:var(--ink);border:0;padding:6px 8px;max-width:58vw}
+@media(min-width:900px){.fx-demo{left:50%;transform:translateX(-50%)}}
 .sheet{position:fixed;inset:0;z-index:60;display:grid;align-items:end;visibility:hidden}
 .sheet.open{visibility:visible}
 .scrim{position:absolute;inset:0;background:#0d0f0a8c;opacity:0;transition:opacity .4s}
@@ -744,7 +751,7 @@ const WA = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><pat
 /* ---------------- fechas especiales ----------------
    Se calculan solas cada año (Pascua, n-ésimo domingo…). Se muestra UNA temporada a la vez:
    cuando termina una (su día "e"), aparece la siguiente. Para revisar otra fecha: ?hoy=2027-02-01 */
-const OFFSET = (() => { const m = /[?&]hoy=(\d{4})-(\d\d)-(\d\d)/.exec(location.search); return m ? new Date(+m[1], m[2] - 1, +m[3], 10) - Date.now() : 0; })();
+let OFFSET = (() => { const m = /[?&]hoy=(\d{4})-(\d\d)-(\d\d)/.exec(location.search); return m ? new Date(+m[1], m[2] - 1, +m[3], 10) - Date.now() : 0; })();
 const now = () => new Date(Date.now() + OFFSET);
 const today0 = () => { const n = now(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
 const easter = y => { const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1; return new Date(y,mo-1,da); };
@@ -883,6 +890,7 @@ function renderEvents() {
   g[0].setAttribute('x1', G.mid); g[0].setAttribute('x2', G.mid); g[1].setAttribute('d', G.curve); g[2].setAttribute('d', G.top);
   renderPack();
   watchVideos();
+  FX.set(S.k); demoSync();
 }
 const GUIDES = {
   es: { mid: 164, curve: 'M80 99 Q164 125 228 97', top: 'M92 83 H236' },
@@ -1242,6 +1250,309 @@ document.addEventListener('click', e => { const t = e.target.closest('[data-quiz
   grip.addEventListener('pointermove', e => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = `translateY(${dy}px)`; });
   const end = () => { if (y0 === null) return; y0 = null; panel.style.transition = ''; if (dy > 110) closeQuiz(); else panel.style.transform = ''; setTimeout(() => dy = 0, 50); };
   grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
+}
+
+
+/* =====================================================================
+   EFECTOS DE TEMPORADA — capa transparente ENCIMA de toda la página.
+   Se elige sola según la temporada activa (Navidad = nieve, fin de año = pólvora…).
+   Profundidad z (0 lejos → 1 cerca): tamaño, velocidad, nitidez y paralaje con el scroll.
+   Tocar la página lanza pólvora o confeti en las temporadas que lo tienen.
+   ===================================================================== */
+const FX = (() => {
+  const off = { set() {} };
+  if (reduce) return off;
+  const cv = document.createElement('canvas');
+  cv.id = 'fx'; cv.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(cv);
+  const g = cv.getContext('2d');
+  const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
+  let W = 0, H = 0, scale = 1, key = null, M = {}, P = [], R = [], S = [], E = [], F = [];
+  let raf = 0, t0 = 0, sy = scrollY, sv = 0, timer = 1, enabled = true;
+  try { enabled = localStorage.getItem('jc-fx') !== 'off'; } catch (e) {}
+
+  /* ---------- utilidades de color y sprites ---------- */
+  const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const rgba = (h, a) => { const [r, gg, b] = hexRgb(h); return `rgba(${r},${gg},${b},${a})`; };
+  const darkC = {}, dark = h => darkC[h] || (darkC[h] = '#' + hexRgb(h).map(v => Math.round(v * .62).toString(16).padStart(2, '0')).join(''));
+  const spr = (s, f) => { const c = document.createElement('canvas'); c.width = c.height = s; f(c.getContext('2d'), s); return c; };
+  const glowC = {}, glow = h => glowC[h] || (glowC[h] = spr(64, (x) => {
+    const r = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, rgba(h, 1)); r.addColorStop(.25, rgba(h, .75)); r.addColorStop(1, rgba(h, 0));
+    x.fillStyle = r; x.fillRect(0, 0, 64, 64);
+  }));
+  const SNOW = spr(64, x => {                                      // copo: núcleo blanco + sombra suave abajo (se ve sobre claro y oscuro)
+    const sh = x.createRadialGradient(32, 36, 0, 32, 36, 22);
+    sh.addColorStop(0, 'rgba(80,100,135,.34)'); sh.addColorStop(1, 'rgba(80,100,135,0)');
+    x.fillStyle = sh; x.fillRect(0, 0, 64, 64);
+    const r = x.createRadialGradient(32, 32, 0, 32, 32, 18);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.65, 'rgba(255,255,255,.95)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = r; x.fillRect(0, 0, 64, 64);
+  });
+  const BUBBLE = spr(128, (x, s) => {
+    const c = s / 2, r = c - 3;
+    const f = x.createRadialGradient(c, c, r * .55, c, c, r);
+    f.addColorStop(0, 'rgba(255,255,255,0)'); f.addColorStop(.7, 'rgba(120,200,255,.16)'); f.addColorStop(.88, 'rgba(255,140,220,.32)'); f.addColorStop(1, 'rgba(255,255,255,.7)');
+    x.fillStyle = f; x.beginPath(); x.arc(c, c, r, 0, TAU); x.fill();
+    x.strokeStyle = 'rgba(70,120,170,.55)'; x.lineWidth = 2; x.stroke();
+    x.fillStyle = 'rgba(255,255,255,.85)'; x.beginPath(); x.ellipse(c - r * .42, c - r * .45, r * .2, r * .1, -.7, 0, TAU); x.fill();
+  });
+
+  const PAL = {
+    carnaval: ['#e4002b', '#ffd100', '#00a651', '#0072ce', '#ff5fa2', '#ff8a00', '#7a3cff'],
+    baq: ['#e4002b', '#ffd100', '#00a651'],
+    rwb: ['#bf0a30', '#e8344e', '#1f3f8f', '#2f6fdc', '#ffffff'],
+    gold: ['#f4d27a', '#e6b450', '#fff1c1', '#c99a3b'],
+    ny: ['#f5a300', '#e8344e', '#1e88e5', '#8e44ec', '#14b86a', '#ff6fb5'],
+    nyGold: ['#f0a500', '#d97706', '#ffc21a', '#e11d48', '#c58b00'],
+    petal: ['#f6b3c4', '#f29bb4', '#fbd0dc', '#e98aa6'],
+    lilac: ['#d7b4f3', '#f6b3c4', '#c9a0e8', '#fbd0dc'],
+    white: ['#ffffff', '#fff8ec', '#f3eadb'],
+    leaf: ['#d9622b', '#b7411f', '#e89a2c', '#8c3b1a', '#c7781f'],
+    heart: ['#e23b4e', '#ff6b81', '#ff9aae', '#c8102e'],
+    bGold: ['#f2c14e', '#f7d98b', '#e0a030'],
+    bBlue: ['#5b95f0', '#8db8ff', '#f0b95a']
+  };
+  /* qué lleva cada temporada (ES y EN) */
+  const MODES = {
+    navidad: { snow: 170 }, christmas: { snow: 170 },
+    anonuevo: { fw: PAL.ny, tap: 'fw' }, newyear: { fw: PAL.nyGold, tap: 'fw' }, july4: { fw: PAL.rwb, tap: 'fw' },
+    carnaval: { conf: 95, streamer: 14, pal: PAL.carnaval, tap: 'conf' },
+    cumple: { conf: 60, balloon: 9, pal: PAL.baq, tap: 'conf' },
+    labor: { conf: 80, pal: PAL.rwb, tap: 'conf' },
+    grados: { conf: 70, cap: 8, pal: PAL.gold, tap: 'conf' },
+    mujer: { petal: 44, pal: PAL.lilac }, madre: { petal: 44, pal: PAL.petal }, mother: { petal: 44, pal: PAL.petal }, wedding: { petal: 48, pal: PAL.white },
+    amor: { heart: 24, pal: PAL.heart }, valentine: { heart: 24, pal: PAL.heart },
+    vacaciones: { bubble: 24 }, spring: { bubble: 24 },
+    santa: { bokeh: 26, rays: 1, pal: PAL.bGold }, padre: { bokeh: 26, pal: PAL.bBlue }, father: { bokeh: 26, pal: PAL.bBlue },
+    halloween: { bat: 7, ember: 30 }, thanks: { leaf: 32, pal: PAL.leaf }
+  };
+  const RISING = { heart: 1, balloon: 1, bubble: 1, bokeh: 1, ember: 1 };
+
+  /* ---------- partículas de ambiente ---------- */
+  function make(type, init) {
+    const z = .15 + Math.random() * .85;
+    const p = { type, z, x: rnd(-20, W + 20), y: init ? rnd(-H * .05, H) : rnd(-80, -20), rot: rnd(0, TAU), vr: rnd(-1.6, 1.6), ph: rnd(0, TAU), vph: rnd(2, 5), t: rnd(0, 10), vx: 0, sw: 0 };
+    const col = M.pal ? pick(M.pal) : '#ffffff';
+    switch (type) {
+      case 'snow': p.r = 1 + z * z * 5.6 + (z > .965 ? rnd(3, 6) : 0); p.vy = 12 + z * 50; p.sw = rnd(6, 26) * z; p.a = .3 + z * .65; p.vph = rnd(.6, 1.6); break;
+      case 'conf': p.w = 4 + z * 6; p.h = p.w * rnd(1.4, 2.1); p.vy = 40 + z * 85; p.vx = rnd(-18, 18); p.col = col; p.vph = rnd(4, 10); p.vr = rnd(-3, 3); p.sw = rnd(10, 30); break;
+      case 'streamer': p.len = 50 + z * 90; p.vy = 34 + z * 55; p.col = col; p.w = 1.4 + z * 2.2; p.vph = rnd(2, 4); p.vr = rnd(-.8, .8); break;
+      case 'petal': p.s = 6 + z * 11; p.vy = 20 + z * 38; p.col = col; p.vph = rnd(1.2, 3.2); p.sw = rnd(20, 60) * z; p.vr = rnd(-1, 1); break;
+      case 'leaf': p.s = 9 + z * 15; p.vy = 28 + z * 42; p.col = col; p.vph = rnd(1.2, 3); p.sw = rnd(30, 80) * z; p.vr = rnd(-1.4, 1.4); break;
+      case 'cap': p.s = 14 + z * 16; p.vy = 46 + z * 50; p.vph = rnd(2, 4); p.vr = rnd(-1.5, 1.5); p.sw = rnd(10, 30); break;
+      case 'heart': p.y = init ? rnd(0, H) : H + rnd(20, 60); p.s = 9 + z * 18; p.vy = -(16 + z * 38); p.col = col; p.sw = rnd(10, 36); p.vph = rnd(.8, 1.6); break;
+      case 'balloon': p.y = init ? rnd(H * .2, H + 100) : H + rnd(40, 120); p.s = 14 + z * 22; p.vy = -(22 + z * 32); p.col = col; p.sw = rnd(8, 22); p.vph = rnd(.6, 1.2); break;
+      case 'bubble': p.y = init ? rnd(0, H) : H + rnd(20, 60); p.s = 6 + z * 26; p.vy = -(14 + z * 32); p.sw = rnd(10, 40); p.vph = rnd(.6, 1.4); break;
+      case 'bokeh': p.y = init ? rnd(0, H) : H + 40; p.s = 8 + z * 42; p.vy = -(3 + z * 9); p.vx = rnd(-7, 7); p.col = col; p.a = rnd(.2, .42); p.vph = rnd(.5, 1.5); break;
+      case 'ember': p.y = init ? rnd(0, H) : H + 10; p.s = 1.4 + z * 3; p.vy = -(18 + z * 46); p.col = pick(['#ff8a2a', '#ffb347', '#ff5e1a']); p.sw = rnd(10, 30); p.vph = rnd(1, 3); break;
+      case 'bat': p.dir = Math.random() < .5 ? 1 : -1; p.x = init ? rnd(0, W) : (p.dir > 0 ? -60 : W + 60); p.y = rnd(H * .05, H * .65); p.s = 9 + z * 20; p.vx = p.dir * (55 + z * 110); p.vy = 0; p.vph = rnd(11, 16); break;
+    }
+    return p;
+  }
+  function step(p, dt) {
+    p.t += dt; p.ph += p.vph * dt; p.rot += p.vr * dt;
+    const par = sv * (.15 + p.z * .45);                      // paralaje: lo cercano se mueve más con el scroll
+    if (p.type === 'bat') { p.x += p.vx * dt; p.y += Math.sin(p.t * 2.2) * 22 * dt - par; }
+    else { p.y += p.vy * dt - par; p.x += p.vx * dt + Math.cos(p.t * p.vph * .7) * p.sw * dt; }
+    const rising = RISING[p.type];
+    if (p.type === 'bat' ? (p.x < -90 || p.x > W + 90) : rising ? p.y < -90 : p.y > H + 60) return make(p.type, false);
+    if (!rising && p.y < -120) p.y = H + 30;               // al subir rápido con el scroll, reaparecen abajo
+    if (rising && p.y > H + 160) p.y = -40;
+    if (p.x < -60) p.x = W + 50; else if (p.x > W + 60) p.x = -50;
+    return p;
+  }
+  function draw(p) {
+    const z = p.z;
+    switch (p.type) {
+      case 'snow': { const d = p.r * 3.2; g.globalAlpha = p.a; g.drawImage(SNOW, p.x - d / 2, p.y - d / 2, d, d); break; }
+      case 'conf': {
+        const c = Math.cos(p.ph); g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(1, Math.abs(c) < .08 ? .08 : c);
+        g.globalAlpha = .55 + .45 * z; g.fillStyle = c > 0 ? p.col : dark(p.col); g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); g.restore(); break;
+      }
+      case 'streamer': {
+        g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.globalAlpha = .5 + .45 * z; g.strokeStyle = p.col; g.lineWidth = p.w; g.lineCap = 'round';
+        g.beginPath(); for (let i = 0; i <= 14; i++) { const yy = i / 14 * p.len - p.len / 2, xx = Math.sin(p.ph + i * .75) * (5 + 5 * z); i ? g.lineTo(xx, yy) : g.moveTo(xx, yy); }
+        g.stroke(); g.restore(); break;
+      }
+      case 'petal': {
+        const c = Math.cos(p.ph), sx = Math.sign(c || 1) * Math.max(.18, Math.abs(c)), s = p.s;
+        g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(sx, 1); g.globalAlpha = .55 + .4 * z;
+        g.fillStyle = c > 0 ? p.col : dark(p.col);
+        g.beginPath(); g.moveTo(0, -s); g.bezierCurveTo(s * .95, -s * .55, s * .7, s * .7, 0, s); g.bezierCurveTo(-s * .7, s * .7, -s * .95, -s * .55, 0, -s); g.fill();
+        g.globalAlpha *= .35; g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -s * .7); g.quadraticCurveTo(s * .15, 0, 0, s * .8); g.stroke(); g.restore(); break;
+      }
+      case 'leaf': {                                              // hoja de otoño: lanceolada con nervaduras, gira en 3D
+        const c = Math.cos(p.ph), sx = Math.sign(c || 1) * Math.max(.2, Math.abs(c)), s = p.s;
+        g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(sx, 1); g.globalAlpha = .65 + .35 * z; g.fillStyle = c > 0 ? p.col : dark(p.col);
+        g.beginPath(); g.moveTo(0, -s); g.bezierCurveTo(s * .75, -s * .55, s * .62, s * .55, 0, s * .9); g.bezierCurveTo(-s * .62, s * .55, -s * .75, -s * .55, 0, -s); g.fill();
+        g.strokeStyle = dark(p.col); g.lineWidth = 1; g.globalAlpha *= .8; g.beginPath(); g.moveTo(0, -s * .85); g.lineTo(0, s * 1.2);
+        for (const k of [-.45, -.1, .25]) { g.moveTo(0, s * k); g.lineTo(s * .38, s * (k - .22)); g.moveTo(0, s * k); g.lineTo(-s * .38, s * (k - .22)); }
+        g.stroke(); g.restore(); break;
+      }
+      case 'cap': {
+        const s = p.s, c = Math.cos(p.ph); g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.globalAlpha = .7 + .3 * z;
+        g.fillStyle = '#1d2433'; g.fillRect(-s * .38, 0, s * .76, s * .38);
+        g.scale(1, .35 + .35 * Math.abs(c)); g.rotate(Math.PI / 4); g.fillStyle = '#273047'; g.fillRect(-s * .6, -s * .6, s * 1.2, s * 1.2); g.restore();
+        g.save(); g.translate(p.x, p.y); g.strokeStyle = '#e6b450'; g.lineWidth = 1.6; g.globalAlpha = .9;
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(s * .55 + Math.sin(p.t * 3) * 3, s * .55); g.stroke(); g.restore(); break;
+      }
+      case 'heart': {
+        const s = p.s * (1 + .06 * Math.sin(p.t * 3)); g.save(); g.translate(p.x, p.y); g.rotate(Math.sin(p.t * p.vph) * .25);
+        g.globalAlpha = .4 + .5 * z; g.fillStyle = p.col; g.beginPath();
+        g.moveTo(0, s * .35); g.bezierCurveTo(-s * 1.1, -s * .35, -s * .45, -s * 1.05, 0, -s * .45); g.bezierCurveTo(s * .45, -s * 1.05, s * 1.1, -s * .35, 0, s * .35); g.fill();
+        g.globalAlpha *= .5; g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-s * .38, -s * .45, s * .16, s * .09, -.6, 0, TAU); g.fill(); g.restore(); break;
+      }
+      case 'balloon': {
+        const s = p.s, sw = Math.sin(p.t * p.vph) * .12; g.save(); g.translate(p.x, p.y); g.rotate(sw); g.globalAlpha = .75 + .25 * z;
+        const gr = g.createRadialGradient(-s * .3, -s * .4, s * .1, 0, 0, s * 1.1); gr.addColorStop(0, '#ffffffcc'); gr.addColorStop(.25, p.col); gr.addColorStop(1, dark(p.col));
+        g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, s * .82, s, 0, 0, TAU); g.fill();
+        g.fillStyle = dark(p.col); g.beginPath(); g.moveTo(-s * .1, s * .98); g.lineTo(s * .1, s * .98); g.lineTo(0, s * 1.12); g.fill();
+        g.strokeStyle = 'rgba(60,60,60,.45)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, s * 1.12); g.quadraticCurveTo(Math.sin(p.t * 2) * s * .4, s * 2, 0, s * 2.9); g.stroke(); g.restore(); break;
+      }
+      case 'bubble': { const d = p.s * 2; g.globalAlpha = .45 + .45 * z; g.drawImage(BUBBLE, p.x - p.s, p.y - p.s, d, d); break; }
+      case 'bokeh': { const d = p.s * 2; g.globalAlpha = p.a * (.7 + .3 * Math.sin(p.t * p.vph * 2)); g.drawImage(glow(p.col), p.x - p.s, p.y - p.s, d, d); break; }
+      case 'ember': { const d = p.s * 5; g.globalAlpha = (.4 + .5 * z) * (.6 + .4 * Math.sin(p.t * 9 + p.ph)); g.drawImage(glow(p.col), p.x - d / 2, p.y - d / 2, d, d); break; }
+      case 'bat': {
+        const s = p.s, f = Math.sin(p.ph); g.save(); g.translate(p.x, p.y); g.scale(p.dir, 1); g.globalAlpha = .55 + .4 * z; g.fillStyle = '#1b1622';
+        for (const side of [1, -1]) {
+          g.save(); g.scale(side, 1); g.beginPath(); g.moveTo(0, 0);
+          g.quadraticCurveTo(s * .45, -s * (.25 + .55 * f), s * 1.05, -s * .2 * f);
+          g.quadraticCurveTo(s * .85, s * .05, s * .7, s * .12); g.quadraticCurveTo(s * .55, s * .02, s * .42, s * .18); g.quadraticCurveTo(s * .25, s * .06, 0, s * .2); g.fill(); g.restore();
+        }
+        g.beginPath(); g.ellipse(0, s * .08, s * .16, s * .26, 0, 0, TAU); g.fill();
+        g.beginPath(); g.moveTo(-s * .12, -s * .12); g.lineTo(-s * .08, -s * .3); g.lineTo(-s * .02, -s * .14); g.lineTo(s * .02, -s * .14); g.lineTo(s * .08, -s * .3); g.lineTo(s * .12, -s * .12); g.fill(); g.restore(); break;
+      }
+    }
+  }
+
+  /* ---------- pólvora: cohete → explosión esférica (3D) con estela, gravedad y destello ---------- */
+  const GR = 300;
+  function launch(x, ty) {
+    x = x ?? rnd(W * .1, W * .9); ty = ty ?? rnd(H * .1, H * .45);
+    R.push({ x, y: H + 10, vx: rnd(-25, 25), vy: -Math.sqrt(2 * GR * (H + 10 - ty)), tr: [], col: pick(M.fw) });
+  }
+  function burst(x, y, col) {
+    const willow = Math.random() < .22, ring = !willow && Math.random() < .15, two = Math.random() < .35;
+    const n = Math.round((willow ? 80 : rnd(90, 140)) * Math.max(.55, scale)), sp = rnd(170, 270) * (W < 700 ? .72 : 1), col2 = pick(M.fw);
+    for (let i = 0; i < n && S.length < 1400; i++) {
+      const th = rnd(0, TAU), phi = ring ? Math.PI / 2 + rnd(-.08, .08) : Math.acos(rnd(-1, 1)), v = sp * rnd(.88, 1);
+      const vz = Math.cos(phi), d = .45 + .55 * (vz * .5 + .5);       // profundidad: lo que viene hacia ti brilla más
+      S.push({ x, y, vx: v * Math.sin(phi) * Math.cos(th), vy: v * Math.sin(phi) * Math.sin(th) * (ring ? .45 : 1), d,
+        col: willow ? '#f6c35a' : (two && i % 2 ? col2 : (Math.random() < .12 ? '#ffffff' : col)),
+        life: willow ? rnd(2.2, 3.1) : rnd(1.1, 1.9), age: 0, g: willow ? 95 : 70, drag: willow ? 1.15 : 1.75, tr: [], tl: willow ? 11 : 6 });
+    }
+    F.push({ x, y, r: sp * 1.1, a: .5, col });
+  }
+  function pop(x, y) {                                             // confeti al tocar
+    for (let i = 0; i < 46; i++) {
+      const a = rnd(-Math.PI, 0), v = rnd(160, 420);
+      E.push(Object.assign(make('conf', true), { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rnd(1.6, 2.6), age: 0, z: rnd(.5, 1) }));
+    }
+  }
+
+  /* ---------- bucle ---------- */
+  function frame(ts) {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(.05, (ts - (t0 || ts)) / 1000); t0 = ts;
+    const y = scrollY; sv = clamp(y - sy, -120, 120); sy = y;
+    g.clearRect(0, 0, W, H);
+    g.globalCompositeOperation = 'source-over';
+    if (M.rays) {                                                  // Semana Santa: luz suave entrando
+      const r = Math.max(W, H) * 1.2, gr = g.createRadialGradient(W * .1, -40, 0, W * .1, -40, r);
+      gr.addColorStop(0, 'rgba(255,214,130,.38)'); gr.addColorStop(1, 'rgba(255,226,160,0)');
+      g.save(); g.fillStyle = gr; g.translate(W * .1, -40);
+      for (let i = 0; i < 4; i++) { const a = .5 + i * .32 + Math.sin(ts / 4000 + i) * .05; g.globalAlpha = .55; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, a, a + .1); g.closePath(); g.fill(); }
+      g.restore();
+    }
+    for (let i = 0; i < P.length; i++) { P[i] = step(P[i], dt); draw(P[i]); }
+    for (let i = E.length - 1; i >= 0; i--) {                      // confeti del toque
+      const p = E[i]; p.age += dt; if (p.age > p.life) { E.splice(i, 1); continue; }
+      p.vx *= Math.exp(-1.6 * dt); p.vy = p.vy * Math.exp(-1.6 * dt) + 260 * dt; p.x += p.vx * dt; p.y += p.vy * dt - sv * .5; p.ph += p.vph * dt; p.rot += p.vr * dt * 2;
+      g.save(); g.globalAlpha = Math.min(1, (p.life - p.age) * 2); draw(p); g.restore();
+    }
+    if (M.fw) {
+      if ((timer -= dt) <= 0) { launch(); if (Math.random() < .3) setTimeout(() => M.fw && launch(), 220); timer = rnd(.7, 1.9) / (W < 700 ? .8 : 1); }
+      for (let i = F.length - 1; i >= 0; i--) {                    // destello de la explosión
+        const f = F[i]; f.a -= dt * 1.8; if (f.a <= 0) { F.splice(i, 1); continue; }
+        g.globalAlpha = f.a * .22; g.drawImage(glow(f.col), f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
+      }
+      for (let i = R.length - 1; i >= 0; i--) {                    // cohetes subiendo
+        const r = R[i]; r.vy += GR * dt; r.x += r.vx * dt; r.y += r.vy * dt - sv * .3; r.tr.push([r.x, r.y]); if (r.tr.length > 10) r.tr.shift();
+        g.globalAlpha = .9; g.strokeStyle = '#e0a030'; g.lineWidth = 2; g.beginPath(); r.tr.forEach(([a, b], j) => j ? g.lineTo(a, b) : g.moveTo(a, b)); g.stroke();
+        g.drawImage(glow('#f5b000'), r.x - 7, r.y - 7, 14, 14);
+        if (r.vy > -35) { burst(r.x, r.y, r.col); R.splice(i, 1); }
+      }
+      for (let i = S.length - 1; i >= 0; i--) {                    // chispas
+        const s = S[i]; s.age += dt; const f = s.age / s.life; if (f >= 1) { S.splice(i, 1); continue; }
+        const k = Math.exp(-s.drag * dt); s.vx *= k; s.vy = s.vy * k + s.g * dt; s.x += s.vx * dt; s.y += s.vy * dt - sv * .3;
+        s.tr.push([s.x, s.y]); if (s.tr.length > s.tl) s.tr.shift();
+        let a = Math.pow(1 - f, 1.3) * s.d; if (f > .55 && Math.random() < .35) a *= .3;     // titileo al final
+        g.globalAlpha = a * .9; g.strokeStyle = s.col; g.lineWidth = 1 + 1.8 * s.d; g.beginPath(); s.tr.forEach(([x, y], j) => j ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+        const d = 5 + 8 * s.d; g.globalAlpha = a; g.drawImage(glow(s.col), s.x - d / 2, s.y - d / 2, d, d);
+      }
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  }
+  const start = () => { if (!raf && enabled && key && !document.hidden) { t0 = 0; sy = scrollY; raf = requestAnimationFrame(frame); } };
+  const stop = () => { cancelAnimationFrame(raf); raf = 0; g.clearRect(0, 0, W, H); };
+  function resize() {
+    const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+    cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+    scale = clamp(W * H / (1440 * 900), .42, 1);
+  }
+  function build() {
+    P = []; R = []; S = []; E = []; F = [];
+    for (const t of ['snow', 'conf', 'streamer', 'petal', 'leaf', 'cap', 'heart', 'balloon', 'bubble', 'bokeh', 'ember', 'bat'])
+      if (M[t]) for (let i = 0, n = Math.round(M[t] * (t === 'bat' || t === 'balloon' || t === 'cap' ? 1 : scale)); i < n; i++) P.push(make(t, true));
+    if (M.fw) { timer = .3; launch(); }
+  }
+  addEventListener('resize', () => { resize(); if (key) build(); });
+  document.addEventListener('visibilitychange', () => document.hidden ? (cancelAnimationFrame(raf), raf = 0) : start());
+  document.addEventListener('pointerdown', e => {
+    if (!raf || !M.tap || e.target.closest('a,button,input,select,summary,label,.sheet,.compare')) return;
+    M.tap === 'fw' ? launch(e.clientX, e.clientY) : pop(e.clientX, e.clientY);
+  }, { passive: true });
+  resize();
+
+  /* botón para apagar/prender los efectos */
+  const btn = document.createElement('button');
+  btn.className = 'fx-btn'; btn.type = 'button'; btn.innerHTML = '<span aria-hidden="true">✦</span>';
+  document.body.appendChild(btn);
+  const paint = () => { btn.setAttribute('aria-pressed', enabled); btn.setAttribute('aria-label', (lang === 'es' ? (enabled ? 'Apagar' : 'Prender') + ' efectos de temporada' : (enabled ? 'Turn off' : 'Turn on') + ' holiday effects')); btn.classList.toggle('is-off', !enabled); btn.hidden = !MODES[key]; };
+  btn.addEventListener('click', () => { enabled = !enabled; try { localStorage.setItem('jc-fx', enabled ? 'on' : 'off'); } catch (e) {} enabled ? (build(), start()) : stop(); paint(); buzz(8); });
+
+  return {
+    set(k) {
+      if (k === key) { paint(); return; }
+      key = k; M = MODES[k] || {}; stop();
+      if (MODES[k]) { build(); start(); }
+      paint();
+    }
+  };
+})();
+
+/* ---------------- vista previa de efectos (solo con ?demo o data-demo) ---------------- */
+const DEMO = !!document.documentElement.dataset.demo || /[?&]demo\b/.test(location.search);
+let demoSync = () => {};
+if (DEMO) {
+  const box = document.createElement('div'); box.className = 'fx-demo';
+  box.innerHTML = '<label for="fxSel">Vista previa</label><select id="fxSel"></select>';
+  document.body.appendChild(box);
+  const sel = $('#fxSel');
+  demoSync = () => {
+    const t = new Date(); const tr = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    const y = t.getFullYear(), list = [...EVENTS[lang](y), ...EVENTS[lang](y + 1)].filter(e => addD(e.d, -3) >= tr).sort((a, b) => a.d - b.d);
+    const seen = new Set(), opts = list.filter(e => !seen.has(e.k) && seen.add(e.k));
+    sel.innerHTML = `<option value="">${lang === 'es' ? 'Hoy (automático)' : 'Today (automatic)'}</option>` + opts.map(e => `<option value="${e.k}" ${curSeason && curSeason.k === e.k && OFFSET ? 'selected' : ''}>${esc(e.tt || e.t)} · ${e.d.getDate()}/${e.d.getMonth() + 1}/${e.d.getFullYear()}</option>`).join('');
+    sel._opts = opts;
+  };
+  sel.addEventListener('change', () => {
+    const e = sel._opts.find(x => x.k === sel.value);
+    OFFSET = e ? new Date(e.d.getFullYear(), e.d.getMonth(), e.d.getDate() - 3, 10) - Date.now() : 0;
+    renderEvents(); tickCount();
+    $('#temporada').scrollIntoView({ behavior: 'smooth' });
+  });
 }
 
 /* ---------------- arranque ---------------- */
