@@ -82,7 +82,13 @@ html[lang=en] [data-l=es],html[lang=es] [data-l=en]{display:none!important}
 .top.line{border-color:var(--rule)}
 .top .wrap{display:flex;align-items:center;gap:22px;height:66px}
 .brand{display:flex;flex-direction:column;line-height:1;text-decoration:none;margin-right:auto}
-.brand b{font:400 30px/.8 var(--script);color:var(--olive)}
+.brand b{font:400 30px/.8 var(--script);color:var(--olive);position:relative}
+.hat{position:absolute;left:-.3em;top:-.4em;width:.9em;height:.9em;pointer-events:none;transform:rotate(-16deg);transform-origin:50% 85%;filter:drop-shadow(0 1px 1px rgba(40,30,20,.22))}
+.hat svg{display:block;width:100%;height:100%;overflow:visible}
+.hat.in{animation:hatIn .7s cubic-bezier(.3,1.5,.5,1) both,hatSw 4.5s ease-in-out .7s infinite}
+@keyframes hatIn{from{opacity:0;transform:translateY(-.5em) rotate(-40deg)}}
+@keyframes hatSw{50%{transform:rotate(-8deg)}}
+@media(prefers-reduced-motion:reduce){.hat.in{animation:none}}
 .brand span{font-size:9.5px;letter-spacing:.34em;color:var(--soft);margin-top:4px;padding-left:5px}
 .nav{display:none;gap:26px;font-size:15px}
 .nav button{min-height:44px}
@@ -251,7 +257,6 @@ html[lang=en] [data-l=es],html[lang=es] [data-l=en]{display:none!important}
 .pack li:before{content:'';flex:0 0 7px;height:7px;border-radius:50%;background:var(--mustard);transform:translateY(-2px)}
 .pack .btn{margin-top:22px}
 @media(min-width:900px){.trip{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}}
-.disc{font-size:12.5px;color:var(--soft);max-width:90ch;margin-top:14px}
 /* calculadora EN */
 .calc{display:grid;gap:40px;margin-top:48px}
 @media(min-width:900px){.calc{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
@@ -416,7 +421,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:14px 30px;justify-content:space-bet
 
 <header class="top" id="top">
   <div class="wrap">
-    <a class="brand" href="#" aria-label="Dr. Jeison Celedón, odontólogo"><b>Jeison Celedón</b><span>ODONTÓLOGO</span></a>
+    <a class="brand" href="#" aria-label="Dr. Jeison Celedón, odontólogo"><b><i class="hat" id="hat" aria-hidden="true"></i>Jeison Celedón</b><span>ODONTÓLOGO</span></a>
     <nav class="nav" aria-label="Secciones">
       <button type="button" data-go="metodo"><span data-l="es">El método</span><span data-l="en">How it works</span></button>
       <button type="button" data-go="materiales"><span data-l="es">Resina o cerámica</span><span data-l="en">Composite or ceramic</span></button>
@@ -719,8 +724,6 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:14px 30px;justify-content:space-bet
   <div class="wrap">
     <span>Dr. Jeison Celedón · <span data-l="es">Odontología integral y estética</span><span data-l="en">Comprehensive and cosmetic dentistry</span> · Calle 72 #41B-09, Barranquilla, Colombia</span>
     <a href="https://www.instagram.com/dr.jeisonceledon/" target="_blank" rel="noopener">Instagram @dr.jeisonceledon</a>
-    <p class="disc" data-l="es">Las fotos de sonrisas antes y después, y las de personas en las fechas especiales, en Carnaval y de viaje, son imágenes ilustrativas generadas; no son pacientes del consultorio. Los videos del consultorio están animados a partir de fotos reales del Dr. Celedón.</p>
-    <p class="disc" data-l="en">Before-and-after smile photos and the holiday, Carnaval and travel photos are generated illustrations, not patients of the office. The office videos are animated from real photos of Dr. Celedón.</p>
   </div>
 </footer>
 
@@ -917,8 +920,44 @@ function renderEvents() {
   g[0].setAttribute('x1', G.mid); g[0].setAttribute('x2', G.mid); g[1].setAttribute('d', G.curve); g[2].setAttribute('d', G.top);
   renderPack();
   watchVideos();
-  FX.set(S.k); demoSync();
+  FX.set(S.k); HAT(S.k); demoSync();
 }
+/* ---------- accesorio de temporada sobre la «J» del nombre ---------- */
+const HAT = (() => {
+  const sv = b => `<svg viewBox="0 0 40 40">${b}</svg>`;
+  const party = (a, b, pom) => sv(`<path d="M11 34 L21 4 L31 34Z" fill="${a}"/><path d="M12.2 31H29.8M14.3 24H27.7M17.3 15H24.7" stroke="${b}" stroke-width="2.6"/><ellipse cx="21" cy="34" rx="11" ry="2.4" fill="${b}"/><circle cx="21" cy="4" r="3.6" fill="${pom}"/><path d="M33 6l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z" fill="${b}"/>`);
+  const flower = c => sv(`<path d="M20 22 Q16 32 9 35" stroke="#5f8b4c" stroke-width="2" fill="none"/><path d="M13 31 Q8 27 6 29 Q8 33 13 31Z" fill="#6f9c58"/>${[0,72,144,216,288].map(a => `<ellipse cx="20" cy="10.5" rx="5.6" ry="7.6" fill="${c}" transform="rotate(${a} 20 18)"/>`).join('')}<circle cx="20" cy="18" r="4" fill="#f2c14e"/>`);
+  const hatShape = (crown, brim, band, rx) => sv(`<ellipse cx="20" cy="30" rx="${rx}" ry="4.6" fill="${brim}"/><path d="M10 30 Q9 17 13 13.5 Q20 16.5 27 13.5 Q31 17 30 30Z" fill="${crown}"/><path d="M10.2 25.5 Q20 28 29.8 25.5 L30 29.6 Q20 32 10 29.6Z" fill="${band}"/>`);
+  const palm = (() => { let l = ''; for (let i = 1; i < 9; i++) { const t = i / 9, x = (1-t)*(1-t)*8 + 2*(1-t)*t*16 + t*t*34, y = (1-t)*(1-t)*36 + 2*(1-t)*t*20 + t*t*5, r = 7 - t * 4;
+      l += `<ellipse cx="${x - r*.7}" cy="${y - r*.5}" rx="${r}" ry="1.6" fill="#6f9c58" transform="rotate(-70 ${x} ${y})"/><ellipse cx="${x + r*.6}" cy="${y + r*.2}" rx="${r}" ry="1.6" fill="#5f8b4c" transform="rotate(-10 ${x} ${y})"/>`; }
+    return sv(`<path d="M8 36 Q16 20 34 5" stroke="#4d7a3c" stroke-width="1.6" fill="none"/>${l}`); })();
+  const heart = '<path d="M20 34C6 24 4 14 11 10c5-3 9 1 9 4 0-3 4-7 9-4 7 4 5 14-9 24Z"/>';
+  const H = {
+    santa: sv(`<path d="M8 30Q9 15 20 7Q30 1 35 13Q36 17 34 19Q31 12 27 14Q30 21 32 30Z" fill="#c62630"/><path d="M27 14Q30 21 32 30H26Q25 21 27 14Z" fill="#9e1b24" opacity=".55"/><rect x="5" y="27" width="30" height="8" rx="4" fill="#fff"/><circle cx="34" cy="20" r="4.4" fill="#fff"/>`),
+    vueltiao: sv(`<ellipse cx="20" cy="31" rx="19" ry="5.5" fill="#f1e6c8" stroke="#1d1d1b"/><ellipse cx="20" cy="31" rx="15.5" ry="4.2" fill="none" stroke="#1d1d1b" stroke-width="1.6"/><ellipse cx="20" cy="31" rx="12.5" ry="3.3" fill="none" stroke="#1d1d1b"/><path d="M11 30Q11 15 20 14Q29 15 29 30Z" fill="#f1e6c8" stroke="#1d1d1b"/><path d="M11.2 25Q20 27.5 28.8 25M12.2 19.8Q20 22 27.8 19.8" stroke="#1d1d1b" stroke-width="2" fill="none"/>`),
+    witch: sv(`<ellipse cx="20" cy="32" rx="18" ry="4.2" fill="#2b2135"/><path d="M10 31Q14 20 17 12Q19 5 29 2Q23 8 24 16Q26 24 30 31Z" fill="#3d2c50"/><path d="M10.9 27.5Q20 30 29.4 27.5L30 31Q20 33.5 10 31Z" fill="#e88d3e"/><rect x="17.5" y="27.3" width="5" height="4.6" rx=".6" fill="none" stroke="#f2c14e" stroke-width="1.2"/>`),
+    cap: sv(`<path d="M12 21V28Q20 32.5 28 28V21Z" fill="#1f2430"/><path d="M20 11L37 18L20 25L3 18Z" fill="#2c3344"/><circle cx="20" cy="18" r="1.7" fill="#e0b44a"/><path d="M20 18Q29 19.5 32.5 20.5V29" stroke="#e0b44a" stroke-width="1.4" fill="none"/><rect x="31" y="28" width="3" height="6" rx="1" fill="#e0b44a"/>`),
+    pilgrim: sv(`<ellipse cx="20" cy="32" rx="18" ry="4.2" fill="#1d1d1d"/><path d="M11 31L13 11Q20 9 27 11L29 31Z" fill="#2a2a2a"/><path d="M11.6 25H28.4L28.9 30.5H11.1Z" fill="#6b5236"/><rect x="16" y="24.2" width="8" height="7" fill="none" stroke="#e0b44a" stroke-width="1.7"/>`),
+    sam: sv(`<ellipse cx="20" cy="31" rx="16" ry="3.6" fill="#23408e"/><path d="M12 31L13 6Q20 4 27 6L28 31Z" fill="#fff"/><path d="M15.4 6.5V24M20 5.6V24M24.6 6.5V24" stroke="#d62839" stroke-width="2.2"/><path d="M12.3 23.5H27.7L28 31H12Z" fill="#23408e"/><g fill="#fff"><circle cx="16" cy="27.2" r="1"/><circle cx="20" cy="27.2" r="1"/><circle cx="24" cy="27.2" r="1"/></g>`),
+    hard: sv(`<path d="M7 30Q7 12 20 11Q33 12 33 30Z" fill="#f2c230"/><path d="M20 11.2V30" stroke="#d9a812" stroke-width="3"/><path d="M3 29.5H37Q37 33 34 33H6Q3 33 3 29.5Z" fill="#e0ad1c"/>`),
+    ring: sv(`<circle cx="20" cy="26" r="8.5" fill="none" stroke="#d8b24a" stroke-width="3"/><path d="M15 13L20 8L25 13L20 19Z" fill="#e8f6ff" stroke="#8fb7cc" stroke-width=".8"/><path d="M15 13H25M20 8V19" stroke="#8fb7cc" stroke-width=".5"/><path d="M30 6l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="#d8b24a"/>`),
+    hearts: sv(`<g fill="#dc3b4e">${heart}</g><g fill="#f28ca0" transform="translate(23 -3) scale(.5)">${heart}</g>`),
+    fedora: hatShape('#33404f', '#29333f', '#9fbbdc', 18),
+    straw: hatShape('#e8c47e', '#ddb566', '#2f9da6', 19.5),
+    palm
+  };
+  const BY = { navidad:'santa', christmas:'santa', carnaval:'vueltiao', halloween:'witch', grados:'cap', thanks:'pilgrim', july4:'sam', labor:'hard', wedding:'ring',
+    amor:'hearts', valentine:'hearts', padre:'fedora', father:'fedora', vacaciones:'straw', spring:'straw', santa:'palm' };
+  const PARTY = { anonuevo: ['#e6c57c', '#1f2430', '#fff'], newyear: ['#1f2430', '#e6c57c', '#e6c57c'], cumple: ['#d62828', '#f2c230', '#2a9d4b'] };
+  const FLOWER = { mujer: '#b58bd6', madre: '#e98aa3', mother: '#e98aa3' };
+  let cur = '';
+  return function set(k) {
+    const el = $('#hat'); if (!el || k === cur) return; cur = k;
+    const svg = H[BY[k]] || (PARTY[k] && party(...PARTY[k])) || (FLOWER[k] && flower(FLOWER[k])) || '';
+    el.innerHTML = svg; el.classList.remove('in'); void el.offsetWidth; if (svg) el.classList.add('in');
+  };
+})();
+window.jcHat = HAT; // para revisar accesorios
 const GUIDES = {
   es: { mid: 164, curve: 'M80 99 Q164 125 228 97', top: 'M92 83 H236' },
   en: { mid: 146, curve: 'M70 108 Q146 132 232 106', top: 'M78 88 H220' }
